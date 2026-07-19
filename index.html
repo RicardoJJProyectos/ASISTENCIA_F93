@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Asistencia QR · Prefectura</title>
+<meta name="theme-color" content="#16283f">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root{
+    --navy:#16283f;
+    --navy-light:#22405f;
+    --paper:#f4f6f8;
+    --ink:#152233;
+    --ok:#1f7a3d;
+    --ok-bg:#e6f4ea;
+    --warn:#a86a00;
+    --warn-bg:#fff2df;
+    --err:#b3261e;
+    --err-bg:#fce8e6;
+    --line:#dbe1e8;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;background:var(--paper);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    -webkit-tap-highlight-color:transparent;}
+  header{
+    background:var(--navy); color:#fff; padding:16px 18px 14px;
+    display:flex; align-items:center; justify-content:space-between;
+    position:sticky; top:0; z-index:10;
+    box-shadow:0 2px 8px rgba(0,0,0,.15);
+  }
+  header .titulo{display:flex; flex-direction:column; line-height:1.15;}
+  header .titulo b{font-size:17px; letter-spacing:.2px;}
+  header .titulo span{font-size:12px; color:#b7c4d6; margin-top:2px;}
+  #btnAjustes{
+    background:var(--navy-light); border:1px solid #3a577a; color:#fff;
+    width:38px; height:38px; border-radius:10px; font-size:17px;
+    display:flex; align-items:center; justify-content:center;
+  }
+  main{padding:16px; max-width:520px; margin:0 auto; padding-bottom:40px;}
+
+  .card{background:#fff; border:1px solid var(--line); border-radius:14px; padding:18px; margin-bottom:14px;}
+
+  /* Pantalla de ajustes */
+  .campo label{display:block; font-size:13px; font-weight:600; color:#42556b; margin-bottom:6px;}
+  .campo input{
+    width:100%; padding:12px 12px; border:1px solid var(--line); border-radius:10px;
+    font-size:15px; background:#fbfcfd;
+  }
+  .campo{margin-bottom:14px;}
+  button.primario{
+    width:100%; padding:14px; border:none; border-radius:12px; background:var(--navy);
+    color:#fff; font-size:15px; font-weight:600; letter-spacing:.2px;
+  }
+  button.secundario{
+    width:100%; padding:12px; border:1px solid var(--line); border-radius:12px; background:#fff;
+    color:var(--navy); font-size:14px; font-weight:600; margin-top:8px;
+  }
+  .ayuda{font-size:12.5px; color:#6b7c90; line-height:1.5; margin-top:10px;}
+
+  /* Escáner */
+  #lectorWrap{position:relative; border-radius:16px; overflow:hidden; background:#000; aspect-ratio:1/1;}
+  #reader{width:100%; height:100%;}
+  #reader video{object-fit:cover;}
+  .marco{
+    position:absolute; inset:12%; border:3px solid rgba(255,255,255,.85); border-radius:18px;
+    box-shadow:0 0 0 999px rgba(0,0,0,.28); pointer-events:none;
+  }
+  .estadoScanner{
+    text-align:center; font-size:13px; color:#5b6b7e; margin-top:10px;
+  }
+
+  /* Resultado */
+  #resultado{display:none;}
+  #resultado.ok{background:var(--ok-bg); border-color:#bfe3c9;}
+  #resultado.retardo{background:var(--warn-bg); border-color:#f0dcaf;}
+  #resultado.error{background:var(--err-bg); border-color:#f3c6c2;}
+  .r-top{display:flex; align-items:center; gap:10px; margin-bottom:6px;}
+  .r-badge{
+    width:34px; height:34px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+    font-size:18px; color:#fff; flex-shrink:0;
+  }
+  #resultado.ok .r-badge{background:var(--ok);}
+  #resultado.retardo .r-badge{background:var(--warn);}
+  #resultado.error .r-badge{background:var(--err);}
+  .r-nombre{font-size:16.5px; font-weight:700; color:var(--ink);}
+  .r-detalle{font-size:13.5px; color:#4d5c6e; margin-top:2px;}
+  .r-hora{font-variant-numeric:tabular-nums; font-weight:600;}
+
+  .contador{
+    display:flex; justify-content:space-between; align-items:center;
+    font-size:13px; color:#5b6b7e; padding:0 2px;
+  }
+  .contador b{color:var(--navy); font-size:15px;}
+
+  #overlayCarga{
+    display:none; position:fixed; inset:0; background:rgba(22,40,63,.55);
+    align-items:center; justify-content:center; z-index:50; color:#fff; font-size:14px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="titulo">
+    <b>Asistencia QR</b>
+    <span>Prefectura · Ciclo 2026-2027</span>
+  </div>
+  <button id="btnAjustes" aria-label="Ajustes">⚙</button>
+</header>
+
+<main>
+
+  <!-- Pantalla de configuración (primera vez) -->
+  <section id="vistaAjustes" class="card" style="display:none;">
+    <div class="campo">
+      <label>URL del Web App de Google Apps Script</label>
+      <input id="inputUrl" type="url" placeholder="https://script.google.com/macros/s/XXXX/exec" autocomplete="off">
+    </div>
+    <button class="primario" id="btnGuardarUrl">Guardar y empezar a escanear</button>
+    <div class="ayuda">
+      Esta URL se obtiene al publicar el Google Apps Script como "Aplicación web"
+      (menú "📋 Asistencia QR" → "Ver instrucciones de publicación" dentro de la hoja de cálculo).
+      Solo se necesita configurar una vez en cada celular.
+    </div>
+  </section>
+
+  <!-- Pantalla de escaneo -->
+  <section id="vistaEscaner" style="display:none;">
+    <div class="card" style="padding:10px;">
+      <div id="lectorWrap">
+        <div id="reader"></div>
+        <div class="marco"></div>
+      </div>
+      <div class="estadoScanner" id="estadoScanner">Apunta la cámara al código QR del alumno</div>
+    </div>
+
+    <div id="resultado" class="card">
+      <div class="r-top">
+        <div class="r-badge" id="rBadge">✓</div>
+        <div>
+          <div class="r-nombre" id="rNombre">—</div>
+          <div class="r-detalle" id="rDetalle">—</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card contador">
+      <span>Registros en esta sesión</span>
+      <b id="contadorSesion">0</b>
+    </div>
+
+    <button class="secundario" id="btnCambiarUrl">Cambiar URL del Web App</button>
+  </section>
+
+</main>
+
+<div id="overlayCarga">Registrando…</div>
+
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script>
+(function(){
+  const STORAGE_KEY = 'asistenciaqr_url';
+  const vistaAjustes = document.getElementById('vistaAjustes');
+  const vistaEscaner = document.getElementById('vistaEscaner');
+  const inputUrl = document.getElementById('inputUrl');
+  const btnGuardarUrl = document.getElementById('btnGuardarUrl');
+  const btnCambiarUrl = document.getElementById('btnCambiarUrl');
+  const btnAjustes = document.getElementById('btnAjustes');
+  const estadoScanner = document.getElementById('estadoScanner');
+  const resultado = document.getElementById('resultado');
+  const rBadge = document.getElementById('rBadge');
+  const rNombre = document.getElementById('rNombre');
+  const rDetalle = document.getElementById('rDetalle');
+  const overlayCarga = document.getElementById('overlayCarga');
+  const contadorSesion = document.getElementById('contadorSesion');
+
+  let contador = 0;
+  let html5QrCode = null;
+  let procesando = false;
+  let ultimaLectura = { texto: null, momento: 0 };
+
+  function getUrl(){ return localStorage.getItem(STORAGE_KEY) || ''; }
+  function setUrl(u){ localStorage.setItem(STORAGE_KEY, u); }
+
+  function mostrarAjustes(){
+    inputUrl.value = getUrl();
+    vistaAjustes.style.display = 'block';
+    vistaEscaner.style.display = 'none';
+    detenerScanner();
+  }
+
+  function mostrarEscaner(){
+    vistaAjustes.style.display = 'none';
+    vistaEscaner.style.display = 'block';
+    iniciarScanner();
+  }
+
+  btnAjustes.addEventListener('click', mostrarAjustes);
+  btnCambiarUrl.addEventListener('click', mostrarAjustes);
+
+  btnGuardarUrl.addEventListener('click', function(){
+    const u = inputUrl.value.trim();
+    if(!u || !u.startsWith('http')){
+      alert('Pega primero la URL del Web App (termina en /exec).');
+      return;
+    }
+    setUrl(u);
+    mostrarEscaner();
+  });
+
+  function iniciarScanner(){
+    if(html5QrCode) return;
+    html5QrCode = new Html5Qrcode('reader');
+    const config = { fps: 10, qrbox: { width: 230, height: 230 } };
+    html5QrCode.start(
+      { facingMode: 'environment' },
+      config,
+      onLecturaExitosa,
+      function(){ /* frame sin QR, ignorar */ }
+    ).catch(function(err){
+      estadoScanner.textContent = 'No se pudo abrir la cámara. Revisa los permisos del navegador.';
+      console.error(err);
+    });
+  }
+
+  function detenerScanner(){
+    if(html5QrCode){
+      html5QrCode.stop().then(function(){
+        html5QrCode.clear();
+        html5QrCode = null;
+      }).catch(function(){ html5QrCode = null; });
+    }
+  }
+
+  function onLecturaExitosa(decodedText){
+    const ahora = Date.now();
+    // Evita procesar el mismo código dos veces en menos de 4 segundos
+    if(procesando) return;
+    if(decodedText === ultimaLectura.texto && (ahora - ultimaLectura.momento) < 4000) return;
+    ultimaLectura = { texto: decodedText, momento: ahora };
+    registrarAsistencia(decodedText);
+  }
+
+  function registrarAsistencia(codigo){
+    procesando = true;
+    overlayCarga.style.display = 'flex';
+    const url = getUrl();
+
+    fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // evita preflight CORS en Apps Script
+      body: JSON.stringify({ codigo: codigo })
+    })
+    .then(function(r){ return r.json(); })
+    .then(function(data){ mostrarResultado(data); })
+    .catch(function(err){
+      mostrarResultado({ ok:false, mensaje: 'No se pudo conectar con la hoja de cálculo. Revisa tu conexión a internet.' });
+      console.error(err);
+    })
+    .finally(function(){
+      overlayCarga.style.display = 'none';
+      setTimeout(function(){ procesando = false; }, 800);
+    });
+  }
+
+  function mostrarResultado(data){
+    resultado.style.display = 'block';
+    resultado.classList.remove('ok','retardo','error');
+
+    if(data.ok){
+      const esRetardo = data.estatus === 'Retardo';
+      resultado.classList.add(esRetardo ? 'retardo' : 'ok');
+      rBadge.textContent = esRetardo ? '!' : '✓';
+      rNombre.textContent = data.nombre;
+      rDetalle.innerHTML = 'Grado/Grupo ' + data.grado + data.grupo + ' · <span class="r-hora">' + data.hora + '</span> · ' + data.estatus;
+      contador++;
+      contadorSesion.textContent = contador;
+    } else {
+      resultado.classList.add('error');
+      rBadge.textContent = '✕';
+      if(data.yaRegistrado){
+        rNombre.textContent = data.nombre || 'Alumno';
+        rDetalle.textContent = 'Ya registrado hoy a las ' + data.hora;
+      } else {
+        rNombre.textContent = 'No se registró';
+        rDetalle.textContent = data.mensaje || 'Ocurrió un error.';
+      }
+    }
+  }
+
+  // Registrar service worker (opcional, permite instalar como app)
+  if('serviceWorker' in navigator){
+    navigator.serviceWorker.register('sw.js').catch(function(){});
+  }
+
+  // Arranque
+  if(getUrl()){
+    mostrarEscaner();
+  } else {
+    mostrarAjustes();
+  }
+})();
+</script>
+</body>
+</html>
